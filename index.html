@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="4TRACK">
+<meta name="theme-color" content="#0f0f0f">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>4Track Recorder</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Noto+Sans+JP:wght@300;400;700&display=swap');
+
+  :root {
+    --bg: #0f0f0f;
+    --panel: #1a1a1a;
+    --track-bg: #141414;
+    --border: #2a2a2a;
+    --accent: #c8a96e;
+    --accent2: #7eb8c8;
+    --rec: #e05555;
+    --green: #5ec87a;
+    --text: #d4d4d4;
+    --muted: #555;
+    --mono: 'Share Tech Mono', monospace;
+    --sans: 'Noto Sans JP', sans-serif;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    min-height: -webkit-fill-available;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: calc(var(--safe-top) + 20px) 16px calc(var(--safe-bottom) + 32px);
+    overflow-x: hidden;
+  }
+
+  header {
+    width: 100%;
+    max-width: 600px;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 12px;
+  }
+
+  header h1 {
+    font-family: var(--mono);
+    font-size: 1.2rem;
+    color: var(--accent);
+    letter-spacing: 0.15em;
+  }
+
+  header span {
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    font-family: var(--mono);
+  }
+
+  .tracks {
+    width: 100%;
+    max-width: 600px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .track {
+    background: var(--track-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    display: grid;
+    grid-template-columns: 80px 1fr auto;
+    align-items: center;
+    gap: 12px;
+    transition: border-color 0.2s;
+  }
+
+  .track.active-rec { border-color: var(--rec); box-shadow: 0 0 14px rgba(224,85,85,0.18); }
+  .track.has-audio { border-color: #2a3a2a; }
+
+  .track-label { display: flex; flex-direction: column; gap: 3px; }
+
+  .track-name {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--accent);
+    letter-spacing: 0.1em;
+  }
+
+  .track-instrument { font-size: 0.65rem; color: var(--muted); }
+
+  .waveform-area {
+    height: 42px;
+    background: #111;
+    border-radius: 4px;
+    border: 1px solid #1e1e1e;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .waveform-area canvas { width: 100%; height: 100%; display: block; }
+
+  .no-audio-label {
+    font-family: var(--mono);
+    font-size: 0.55rem;
+    color: #2a2a2a;
+    position: absolute;
+    letter-spacing: 0.08em;
+  }
+
+  .playhead {
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 1px;
+    background: var(--accent);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .track-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    align-items: flex-end;
+  }
+
+  .btn {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.06em;
+    border: 1px solid var(--border);
+    background: #1e1e1e;
+    color: var(--text);
+    border-radius: 4px;
+    padding: 5px 9px;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+    -webkit-appearance: none;
+    touch-action: manipulation;
+  }
+
+  .btn:active { opacity: 0.7; transform: scale(0.97); }
+
+  .btn.rec-btn { border-color: var(--rec); color: var(--rec); }
+  .btn.rec-btn.recording {
+    background: var(--rec);
+    color: #fff;
+    animation: pulse 1s infinite;
+  }
+
+  .btn.clear-btn { color: var(--muted); font-size: 0.58rem; padding: 3px 7px; }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.65} }
+
+  .vol-row { display: flex; align-items: center; gap: 5px; }
+  .vol-label { font-family: var(--mono); font-size: 0.5rem; color: var(--muted); width: 16px; }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 60px;
+    height: 2px;
+    background: #333;
+    border-radius: 1px;
+    outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+  }
+
+  .mute-btn {
+    font-family: var(--mono);
+    font-size: 0.52rem;
+    padding: 2px 5px;
+    border: 1px solid #333;
+    background: transparent;
+    color: var(--muted);
+    border-radius: 2px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .mute-btn.muted { background: #2a2a2a; color: #444; text-decoration: line-through; }
+
+  /* master */
+  .master {
+    width: 100%;
+    max-width: 600px;
+    margin-top: 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .master-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .master-label { font-family: var(--mono); font-size: 0.62rem; color: var(--muted); letter-spacing: 0.1em; }
+
+  .timer {
+    font-family: var(--mono);
+    font-size: 1.3rem;
+    color: var(--accent);
+    letter-spacing: 0.18em;
+  }
+
+  .master-btns { display: flex; gap: 10px; align-items: center; }
+
+  .btn.play-btn {
+    border-color: var(--green);
+    color: var(--green);
+    padding: 10px 28px;
+    font-size: 0.75rem;
+    flex: 1;
+  }
+  .btn.play-btn:active, .btn.play-btn.playing { background: var(--green); color: #000; }
+
+  .btn.stop-btn { border-color: #444; color: #777; padding: 10px 16px; }
+
+  .status {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+    min-height: 1em;
+  }
+
+  .highlight { color: var(--accent2); }
+  .warn { color: var(--rec); }
+
+  /* install banner */
+  .install-hint {
+    width: 100%;
+    max-width: 600px;
+    margin-top: 14px;
+    background: #151a15;
+    border: 1px solid #2a3a2a;
+    border-radius: 6px;
+    padding: 10px 14px;
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: #4a6a4a;
+    line-height: 1.8;
+    letter-spacing: 0.04em;
+  }
+
+  .install-hint.hidden { display: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>4TRACK REC</h1>
+  <span>multitracker</span>
+</header>
+
+<div class="tracks" id="tracksContainer"></div>
+
+<div class="master">
+  <div class="master-top">
+    <div class="master-label">MASTER</div>
+    <div class="timer" id="timer">00:00.0</div>
+  </div>
+  <div class="master-btns">
+    <button class="btn play-btn" id="playAllBtn" onclick="playAll()">▶ PLAY ALL</button>
+    <button class="btn stop-btn" onclick="stopAll()">■ STOP</button>
+  </div>
+  <div class="status" id="status">マイクを許可して録音開始じゃわ</div>
+</div>
+
+<div class="install-hint" id="installHint">
+  📱 ホーム画面に追加する方法：<br>
+  Safari で開く → 共有ボタン → 「ホーム画面に追加」<br>
+  <span style="color:#2a4a2a">※ Chromeでは追加できんけぇ注意じゃわ</span>
+</div>
+
+<script>
+// PWA Service Worker登録
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').then(reg => {
+      console.log('SW registered:', reg.scope);
+    }).catch(err => {
+      console.log('SW failed:', err);
+    });
+  });
+}
+
+// スタンドアローン（ホーム画面から起動）ならヒント非表示
+if (window.navigator.standalone === true) {
+  document.addEventListener('DOMContentLoaded', () => {
+    const hint = document.getElementById('installHint');
+    if (hint) hint.classList.add('hidden');
+  });
+}
+
+const TRACKS = [
+  { id: 0, name: 'TR-1', instrument: 'Guitar' },
+  { id: 1, name: 'TR-2', instrument: 'Ukulele' },
+  { id: 2, name: 'TR-3', instrument: 'Harmonica' },
+  { id: 3, name: 'TR-4', instrument: 'Bass' },
+];
+
+const state = {
+  audioCtx: null,
+  tracks: TRACKS.map(t => ({
+    ...t,
+    buffer: null,
+    volume: 0.8,
+    muted: false,
+    recording: false,
+    mediaRecorder: null,
+    chunks: [],
+    sourceNode: null,
+    gainNode: null,
+  })),
+  playing: false,
+  timerInterval: null,
+  recordingTrackId: null,
+};
+
+function buildUI() {
+  const container = document.getElementById('tracksContainer');
+  TRACKS.forEach(t => {
+    const div = document.createElement('div');
+    div.className = 'track';
+    div.id = `track-${t.id}`;
+    div.innerHTML = `
+      <div class="track-label">
+        <div class="track-name">${t.name}</div>
+        <div class="track-instrument">${t.instrument}</div>
+      </div>
+      <div class="waveform-area" id="wave-area-${t.id}">
+        <canvas id="canvas-${t.id}"></canvas>
+        <div class="no-audio-label" id="no-audio-${t.id}">no audio</div>
+        <div class="playhead" id="playhead-${t.id}"></div>
+      </div>
+      <div class="track-controls">
+        <button class="btn rec-btn" id="rec-btn-${t.id}" onclick="toggleRecord(${t.id})">⏺ REC</button>
+        <div class="vol-row">
+          <span class="vol-label">VOL</span>
+          <input type="range" min="0" max="1" step="0.05" value="0.8"
+            oninput="setVolume(${t.id}, this.value)">
+          <button class="mute-btn" id="mute-btn-${t.id}" onclick="toggleMute(${t.id})">M</button>
+        </div>
+        <button class="btn clear-btn" onclick="clearTrack(${t.id})">✕ CLR</button>
+      </div>
+    `;
+    container.appendChild(div);
+  });
+}
+
+function getAudioCtx() {
+  if (!state.audioCtx) {
+    state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (state.audioCtx.state === 'suspended') {
+    state.audioCtx.resume();
+  }
+  return state.audioCtx;
+}
+
+function setStatus(msg, type = '') {
+  const el = document.getElementById('status');
+  el.innerHTML = type ? `<span class="${type}">${msg}</span>` : msg;
+}
+
+async function toggleRecord(id) {
+  const track = state.tracks[id];
+  const btn = document.getElementById(`rec-btn-${id}`);
+
+  if (track.recording) {
+    track.mediaRecorder.stop();
+    track.recording = false;
+    btn.classList.remove('recording');
+    btn.textContent = '⏺ REC';
+    state.recordingTrackId = null;
+    document.getElementById(`track-${id}`).classList.remove('active-rec');
+    setStatus(`TR-${id+1} 録音完了じゃわ`, 'highlight');
+    stopTimer();
+    return;
+  }
+
+  if (state.recordingTrackId !== null) {
+    setStatus('録音中じゃけぇ先に止めてな', 'warn');
+    return;
+  }
+
+  if (state.playing) stopAll();
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    const ctx = getAudioCtx();
+
+    track.chunks = [];
+
+    // iOSで使えるMIMEタイプを選択
+    const mimeType = MediaRecorder.isTypeSupported('audio/mp4')
+      ? 'audio/mp4'
+      : MediaRecorder.isTypeSupported('audio/webm')
+        ? 'audio/webm'
+        : '';
+
+    track.mediaRecorder = mimeType
+      ? new MediaRecorder(stream, { mimeType })
+      : new MediaRecorder(stream);
+
+    track.mediaRecorder.ondataavailable = e => {
+      if (e.data.size > 0) track.chunks.push(e.data);
+    };
+
+    track.mediaRecorder.onstop = async () => {
+      const blob = new Blob(track.chunks, { type: track.mediaRecorder.mimeType });
+      const arrayBuffer = await blob.arrayBuffer();
+      try {
+        track.buffer = await ctx.decodeAudioData(arrayBuffer);
+        stream.getTracks().forEach(t => t.stop());
+        drawWaveform(id);
+        document.getElementById(`no-audio-${id}`).style.display = 'none';
+        document.getElementById(`track-${id}`).classList.add('has-audio');
+      } catch(e) {
+        setStatus('音声デコードに失敗したんじゃわ', 'warn');
+      }
+    };
+
+    track.mediaRecorder.start(100); // 100msごとにチャンク
+    track.recording = true;
+    state.recordingTrackId = id;
+    btn.classList.add('recording');
+    btn.textContent = '⏹ STOP';
+    document.getElementById(`track-${id}`).classList.add('active-rec');
+    setStatus(`TR-${id+1} 録音中…弾くんじゃわ♪`, 'warn');
+    startTimer();
+
+  } catch(e) {
+    setStatus('マイクの許可が必要じゃわ', 'warn');
+  }
+}
+
+function drawWaveform(id) {
+  const track = state.tracks[id];
+  if (!track.buffer) return;
+
+  const canvas = document.getElementById(`canvas-${id}`);
+  const area = document.getElementById(`wave-area-${id}`);
+  canvas.width = area.offsetWidth * window.devicePixelRatio || 300;
+  canvas.height = area.offsetHeight * window.devicePixelRatio || 42;
+  canvas.style.width = area.offsetWidth + 'px';
+  canvas.style.height = area.offsetHeight + 'px';
+
+  const ctx = canvas.getContext('2d');
+  const data = track.buffer.getChannelData(0);
+  const w = canvas.width, h = canvas.height;
+  const step = Math.ceil(data.length / w);
+  const amp = h / 2;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = '#5ec87a';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+
+  for (let i = 0; i < w; i++) {
+    let min = 1, max = -1;
+    for (let j = 0; j < step; j++) {
+      const val = data[i * step + j] || 0;
+      if (val < min) min = val;
+      if (val > max) max = val;
+    }
+    ctx.moveTo(i, amp + min * amp * 0.85);
+    ctx.lineTo(i, amp + max * amp * 0.85);
+  }
+  ctx.stroke();
+}
+
+function playAll() {
+  const ctx = getAudioCtx();
+  const hasTracks = state.tracks.some(t => t.buffer);
+  if (!hasTracks) { setStatus('録音されたトラックがないんじゃわ', 'warn'); return; }
+  if (state.playing) { stopAll(); return; }
+
+  state.playing = true;
+  const btn = document.getElementById('playAllBtn');
+  btn.classList.add('playing');
+  btn.textContent = '⏹ STOP';
+
+  const maxDuration = Math.max(...state.tracks.filter(t=>t.buffer).map(t=>t.buffer.duration));
+
+  state.tracks.forEach(track => {
+    if (!track.buffer || track.muted) return;
+    const gain = ctx.createGain();
+    gain.gain.value = track.volume;
+    gain.connect(ctx.destination);
+    const source = ctx.createBufferSource();
+    source.buffer = track.buffer;
+    source.connect(gain);
+    source.start(0);
+    track.sourceNode = source;
+    track.gainNode = gain;
+  });
+
+  startTimer();
+  animatePlayheads(maxDuration);
+  setTimeout(() => { if (state.playing) stopAll(); }, maxDuration * 1000 + 300);
+  setStatus('再生中じゃわ〜♪', 'highlight');
+}
+
+function stopAll() {
+  state.tracks.forEach(track => {
+    if (track.sourceNode) {
+      try { track.sourceNode.stop(); } catch(e) {}
+      track.sourceNode = null;
+    }
+  });
+  state.playing = false;
+  const btn = document.getElementById('playAllBtn');
+  btn.classList.remove('playing');
+  btn.textContent = '▶ PLAY ALL';
+  stopTimer();
+  resetPlayheads();
+  setStatus('停止じゃわ');
+}
+
+function animatePlayheads(duration) {
+  const start = Date.now();
+  function frame() {
+    if (!state.playing) return;
+    const elapsed = (Date.now() - start) / 1000;
+    const pct = Math.min(elapsed / duration, 1);
+    state.tracks.forEach(track => {
+      const ph = document.getElementById(`playhead-${track.id}`);
+      const area = document.getElementById(`wave-area-${track.id}`);
+      if (ph && area) {
+        ph.style.opacity = '1';
+        ph.style.left = (pct * area.offsetWidth) + 'px';
+      }
+    });
+    if (elapsed < duration) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+function resetPlayheads() {
+  state.tracks.forEach(track => {
+    const ph = document.getElementById(`playhead-${track.id}`);
+    if (ph) { ph.style.opacity = '0'; ph.style.left = '0'; }
+  });
+}
+
+function setVolume(id, val) {
+  state.tracks[id].volume = parseFloat(val);
+  if (state.tracks[id].gainNode) state.tracks[id].gainNode.gain.value = parseFloat(val);
+}
+
+function toggleMute(id) {
+  const track = state.tracks[id];
+  track.muted = !track.muted;
+  document.getElementById(`mute-btn-${id}`).classList.toggle('muted', track.muted);
+  if (track.gainNode) track.gainNode.gain.value = track.muted ? 0 : track.volume;
+}
+
+function clearTrack(id) {
+  if (state.tracks[id].recording) return;
+  state.tracks[id].buffer = null;
+  state.tracks[id].chunks = [];
+  const canvas = document.getElementById(`canvas-${id}`);
+  canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+  document.getElementById(`no-audio-${id}`).style.display = '';
+  document.getElementById(`track-${id}`).classList.remove('has-audio');
+  setStatus(`TR-${id+1} クリアしたんじゃわ`);
+}
+
+function startTimer() {
+  stopTimer();
+  const start = Date.now();
+  state.timerInterval = setInterval(() => {
+    const e = (Date.now() - start) / 1000;
+    const m = Math.floor(e/60).toString().padStart(2,'0');
+    const s = Math.floor(e%60).toString().padStart(2,'0');
+    const ms = Math.floor((e%1)*10);
+    document.getElementById('timer').textContent = `${m}:${s}.${ms}`;
+  }, 100);
+}
+
+function stopTimer() {
+  if (state.timerInterval) { clearInterval(state.timerInterval); state.timerInterval = null; }
+  if (!state.playing && state.recordingTrackId === null) {
+    document.getElementById('timer').textContent = '00:00.0';
+  }
+}
+
+buildUI();
+</script>
+</body>
+</html>
